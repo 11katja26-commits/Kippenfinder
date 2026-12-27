@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f7f4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="KippenFinder">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>KippenFinder</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--green:#477b62;--dark:#21372c;--muted:#718078;--bg:#f5f7f4;--line:#e4eae5}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--dark)}
+header{padding:18px 18px 12px;display:flex;align-items:center;justify-content:space-between}
+h1{font-size:25px;letter-spacing:-.7px;margin:0;font-weight:800}.sub{font-size:12px;color:var(--muted);margin-top:3px}
+.logo{width:42px;height:42px;border-radius:14px;background:#e5eee7;display:grid;place-items:center;color:var(--green);font-size:22px}
+main{padding:0 14px 90px}.searchrow{display:flex;gap:8px;margin:4px 0 12px}
+input{min-width:0;flex:1;border:1px solid var(--line);border-radius:14px;padding:14px 13px;font-size:15px;background:white;outline:none}
+button{border:0;border-radius:14px;background:var(--green);color:white;font-weight:650;padding:12px 15px;font-size:14px}
+button.secondary{background:white;color:var(--dark);border:1px solid var(--line)}
+#map{height:55vh;min-height:340px;border-radius:20px;overflow:hidden;border:1px solid var(--line);z-index:1}
+.notice{font-size:12px;color:var(--muted);line-height:1.45;margin:10px 3px 14px}
+.section{display:flex;align-items:center;justify-content:space-between;margin:17px 3px 9px}
+.section h2{font-size:16px;margin:0}.count{font-size:12px;color:var(--muted)}
+.card{background:white;border:1px solid var(--line);border-radius:17px;padding:14px;margin-bottom:9px}
+.card strong{display:block;font-size:14px}.card small{display:block;color:var(--muted);margin-top:4px;line-height:1.4}
+.actions{display:flex;gap:8px;margin-top:11px}.actions button{font-size:12px;padding:9px 11px}
+.empty{font-size:13px;color:var(--muted);padding:10px 2px}
+nav{position:fixed;bottom:0;left:0;right:0;padding:10px 20px calc(10px + env(safe-area-inset-bottom));background:#ffffffed;border-top:1px solid var(--line);display:flex;justify-content:space-around;z-index:1000}
+nav span{font-size:11px;color:var(--muted);text-align:center}nav b{display:block;font-size:20px;margin-bottom:2px;color:var(--green)}
+.leaflet-popup-content-wrapper{border-radius:13px}.leaflet-popup-content{font-family:inherit;font-size:13px}
+.modal{position:fixed;inset:0;background:#17251dcc;display:none;align-items:flex-end;z-index:2000}.modal.show{display:flex}
+.sheet{background:white;border-radius:22px 22px 0 0;padding:22px 18px calc(22px + env(safe-area-inset-bottom));width:100%}
+.sheet h2{margin:0 0 7px}.sheet p{color:var(--muted);font-size:13px;line-height:1.4}
+.sheet input{width:100%;margin:7px 0}.sheet .row{display:flex;gap:9px;margin-top:8px}.sheet .row button{flex:1}
+footer{text-align:center;color:#8a968f;font-size:10px;padding:12px 0 4px}
+</style>
+</head>
+<body>
+<header><div><h1>KippenFinder</h1><div class="sub">Zigarettenautomaten entdecken · Deutschland</div></div><div class="logo">⌖</div></header>
+<main>
+<div class="searchrow"><input id="search" placeholder="Stadt oder Postleitzahl suchen" autocomplete="off"><button id="searchBtn">Suchen</button></div>
+<div class="searchrow"><button class="secondary" id="locate" style="flex:1">◎ Mein Standort</button><button id="add" style="flex:1">＋ Eintragen</button></div>
+<div id="map"></div>
+<div class="notice">Hinweis: Dies ist dein erster Prototyp. Beispielmarker sind ausdrücklich Testdaten und keine bestätigten Automaten. Eigene Einträge werden zunächst nur auf diesem Gerät gespeichert.</div>
+<div class="section"><h2>Deine gespeicherten Standorte</h2><span class="count" id="count">0 Einträge</span></div>
+<div id="places"><div class="empty">Noch keine eigenen Automaten eingetragen. Tippe auf „Eintragen“ und anschließend auf die Karte.</div></div>
+<footer>KippenFinder · Kartendaten © OpenStreetMap-Mitwirkende</footer>
+</main>
+<nav><span><b>⌖</b>Karte</span><span><b>♡</b>Merkliste</span><span><b>＋</b>Eintragen</span><span><b>☻</b>Profil</span></nav>
+<div class="modal" id="modal"><div class="sheet"><h2>Automat eintragen</h2><p>Setze den Standort durch Tippen auf die Karte. Ergänze danach eine kurze Beschreibung.</p><input id="placeName" placeholder="Beschreibung (z. B. Ecke Hauptstraße)"><input id="placeAddress" placeholder="Adresse (optional)"><div class="row"><button class="secondary" id="cancel">Abbrechen</button><button id="save">Standort speichern</button></div></div></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map=L.map('map').setView([51.1657,10.4515],6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap-Mitwirkende'}).addTo(map);
+const savedKey='kippenfinder_places_v1';
+let places=JSON.parse(localStorage.getItem(savedKey)||'[]'), markers=[], adding=false, pending=null;
+function pin(lat,lon,title,detail,own=false){
+ const m=L.marker([lat,lon]).addTo(map);
+ m.bindPopup('<b>'+esc(title)+'</b><br>'+esc(detail||'')+(own?'<br><small>Eigener Eintrag</small>':''));
+ markers.push(m); return m;
+}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function redraw(){
+ markers.forEach(m=>map.removeLayer(m));markers=[];
+ // Illustrative markers only; never represented as verified vending machines.
+ pin(48.1372,11.5756,'Beispielmarker München','Nur Demo – kein bestätigter Automat');
+ pin(52.5200,13.4050,'Beispielmarker Berlin','Nur Demo – kein bestätigter Automat');
+ pin(53.5511,9.9937,'Beispielmarker Hamburg','Nur Demo – kein bestätigter Automat');
+ places.forEach((p,i)=>pin(p.lat,p.lon,p.name,p.address||'Eigener Eintrag',true));
+ document.getElementById('count').textContent=places.length+' Einträge';
+ const el=document.getElementById('places');
+ if(!places.length){el.innerHTML='<div class="empty">Noch keine eigenen Automaten eingetragen. Tippe auf „Eintragen“ und anschließend auf die Karte.</div>';return;}
+ el.innerHTML=places.map((p,i)=>`<div class="card"><strong>${esc(p.name||'Eigener Standort')}</strong><small>${esc(p.address||'Keine Adresse angegeben')} · ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</small><div class="actions"><button onclick="map.setView([${p.lat},${p.lon}],17)">Auf Karte</button><button class="secondary" onclick="removePlace(${i})">Löschen</button></div></div>`).join('');
+}
+window.removePlace=i=>{places.splice(i,1);localStorage.setItem(savedKey,JSON.stringify(places));redraw();};
+document.getElementById('add').onclick=()=>{adding=true;alert('Tippe jetzt auf die Karte, um den Standort des Automaten zu markieren.');};
+map.on('click',e=>{if(!adding)return;pending=e.latlng;adding=false;document.getElementById('modal').classList.add('show');document.getElementById('placeName').value='';document.getElementById('placeAddress').value='';});
+document.getElementById('cancel').onclick=()=>document.getElementById('modal').classList.remove('show');
+document.getElementById('save').onclick=()=>{if(!pending)return;places.push({lat:pending.lat,lon:pending.lng,name:document.getElementById('placeName').value.trim()||'Eigener Standort',address:document.getElementById('placeAddress').value.trim()});localStorage.setItem(savedKey,JSON.stringify(places));document.getElementById('modal').classList.remove('show');pending=null;redraw();};
+document.getElementById('locate').onclick=()=>{if(!navigator.geolocation){alert('Standort wird von diesem Browser nicht unterstützt.');return;}navigator.geolocation.getCurrentPosition(pos=>{map.setView([pos.coords.latitude,pos.coords.longitude],16);L.circleMarker([pos.coords.latitude,pos.coords.longitude],{radius:8,color:'#477b62'}).addTo(map).bindPopup('Dein Standort').openPopup();},()=>alert('Standort konnte nicht abgerufen werden. Bitte erlaube den Standortzugriff.'),{enableHighAccuracy:true,timeout:10000});};
+async function search(){const q=document.getElementById('search').value.trim();if(!q)return;try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&country=Deutschland&q='+encodeURIComponent(q),{headers:{'Accept-Language':'de'}});const a=await r.json();if(!a.length){alert('Ort nicht gefunden.');return;}map.setView([+a[0].lat,+a[0].lon],13);}catch(e){alert('Suche gerade nicht verfügbar. Bitte später erneut versuchen.');}}
+document.getElementById('searchBtn').onclick=search;
+document.getElementById('search').addEventListener('keydown',e=>{if(e.key==='Enter')search();});
+redraw();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
